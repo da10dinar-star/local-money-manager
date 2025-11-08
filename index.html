@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Local Money Manager (GitHub Pages Ready)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f7f7; }
+        .card { background-color: white; border-radius: 1rem; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05); }
+        .income { color: #10b981; }
+        .expense { color: #ef4444; }
+        .transfer { color: #3b82f6; }
+    </style>
+</head>
+<body class="min-h-screen p-4 pb-20 sm:p-6">
+
+    <div id="loading-overlay" class="fixed inset-0 bg-white bg-opacity-90 flex items-center justify-center z-50">
+        <div class="flex flex-col items-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+            <p class="mt-4 text-gray-700">Loading Local Wallet Data...</p>
+            <p class="mt-2 text-sm text-gray-500">Retrieving data from browser's local storage.</p>
+        </div>
+    </div>
+
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 flex items-center">
+            <i data-lucide="wallet" class="w-7 h-7 mr-2 text-indigo-600"></i>
+            Local Money Manager
+        </h1>
+
+        <div id="auth-status" class="text-xs text-gray-500 mb-4 truncate">Data saved locally in this browser.</div>
+
+        <div id="balance-summary" class="grid grid-cols-2 gap-4 mb-6">
+            </div>
+
+        <div class="grid grid-cols-1 gap-4 mb-6">
+            <button id="open-modal-btn" class="card py-4 text-center text-lg font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition duration-150 shadow-md">
+                + Add New Transaction
+            </button>
+            <button id="open-utilities-btn" class="card py-4 text-center text-lg font-semibold text-indigo-600 bg-white border border-indigo-600 hover:bg-indigo-50 transition duration-150 flex items-center justify-center shadow-md">
+                <i data-lucide="settings" class="w-5 h-5 mr-2"></i>
+                Summary & Settings
+            </button>
+        </div>
+
+        <div class="card p-4">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4 flex items-center">
+                <i data-lucide="list-ordered" class="w-5 h-5 mr-2"></i>
+                Recent Transactions
+            </h2>
+            <div id="transactions-list" class="space-y-3">
+                <p class="text-gray-500 text-center py-8" id="no-transactions">Loading transactions...</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="transaction-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-50 hidden flex items-center justify-center p-4">
+        <div class="card w-full max-w-lg p-6 max-h-[95vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">New Transaction</h2>
+                <button id="close-modal-btn" class="text-gray-500 hover:text-gray-700">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <form id="transaction-form" class="space-y-4">
+                <div>
+                    <label for="type" class="block text-sm font-medium text-gray-700">Transaction Type</label>
+                    <select id="type" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500">
+                        <option value="Income">Income (Cash In)</option>
+                        <option value="Expense">Expense (Cash Out)</option>
+                        <option value="Transfer">Transfer (Wallet to Wallet)</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div id="from-wallet-group">
+                        <label for="from-wallet" class="block text-sm font-medium text-gray-700">Wallet (Source/Destination)</label>
+                        <select id="from-wallet" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500"></select>
+                    </div>
+                    <div id="to-wallet-group" class="hidden">
+                        <label for="to-wallet" class="block text-sm font-medium text-gray-700">To Wallet</label>
+                        <select id="to-wallet" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500"></select>
+                    </div>
+                </div>
+
+                <div id="category-group">
+                    <label for="category" class="block text-sm font-medium text-gray-700">Category (Required for Income/Expense)</label>
+                    <select id="category" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500">
+                        </select>
+                </div>
+
+                <div>
+                    <label for="amount" class="block text-sm font-medium text-gray-700">Amount (BDT)</label>
+                    <input type="number" inputmode="decimal" step="0.01" min="0.01" id="amount" required class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500" placeholder="e.g., 500.00">
+                </div>
+
+                <div>
+                    <label for="description" class="block text-sm font-medium text-gray-700">Description / Note (Optional)</label>
+                    <input type="text" id="description" class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500" placeholder="e.g., Groceries, Salary, Rent">
+                </div>
+                
+                <div id="error-message" class="text-red-500 text-sm hidden"></div>
+
+                <button type="submit" id="submit-btn" class="w-full py-3 mt-4 text-white font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 transition duration-150">
+                    Save Transaction
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div id="utilities-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-50 hidden flex items-center justify-center p-4">
+        <div class="card w-full max-w-3xl p-6 max-h-[95vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">App Utilities</h2>
+                <button id="close-utilities-btn-inner" class="text-gray-500 hover:text-gray-700">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <div class="mb-8 border-b pb-6">
+                <h3 class="text-xl font-semibold mb-3 text-gray-700 flex items-center"><i data-lucide="tag" class="w-5 h-5 mr-2"></i> Manage Categories</h3>
+                <p class="text-sm text-gray-600 mb-3">These categories are used for Income and Expense transactions.</p>
+                <div id="category-list" class="flex flex-wrap gap-2 mb-4">
+                    <p class="text-gray-400 text-sm">Loading categories...</p>
+                </div>
+                <form id="add-category-form" class="flex gap-2">
+                    <input type="text" id="new-category-name" placeholder="Add new category name (e.g., Education)" required class="flex-grow border-gray-300 rounded-lg shadow-sm p-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+                    <button type="submit" class="p-2 text-white font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 transition duration-150 text-sm flex items-center">
+                        <i data-lucide="plus" class="w-4 h-4 mr-1"></i> Add
+                    </button>
+                </form>
+            </div>
+
+            <div class="mb-8 border-b pb-6">
+                <h3 class="text-xl font-semibold mb-3 text-gray-700 flex items-center"><i data-lucide="download" class="w-5 h-5 mr-2"></i> Data Management</h3>
+                <p class="text-sm text-gray-600 mb-4">Download all your locally-stored transactions as a spreadsheet.</p>
+                <button id="export-csv-btn" class="w-full py-3 text-white font-semibold rounded-lg bg-green-600 hover:bg-green-700 transition duration-150 flex items-center justify-center">
+                    <i data-lucide="file-text" class="w-5 h-5 mr-2"></i>
+                    Download All Data (CSV)
+                </button>
+            </div>
+
+            <div class="mb-4">
+                <h3 class="text-xl font-semibold mb-3 text-gray-700 flex items-center"><i data-lucide="calendar" class="w-5 h-5 mr-2"></i> Monthly Summary Report</h3>
+                <label for="summary-month" class="block text-sm font-medium text-gray-700 mb-2">Select Month and Year:</label>
+                <input type="month" id="summary-month" class="mt-1 block w-full border-gray-300 rounded-lg shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div id="monthly-summary-output" class="space-y-6">
+                <p class="text-gray-500 text-center py-8">Select a month to view the summary.</p>
+            </div>
+            
+            <div id="spending-breakdown-output" class="space-y-4 pt-6">
+                </div>
+        </div>
+    </div>
+
+    <div id="message-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-50 hidden flex items-center justify-center p-4">
+        <div class="card w-full max-w-sm p-6 text-center">
+            <h3 id="message-title" class="text-xl font-bold mb-3 text-gray-800"></h3>
+            <p id="message-content" class="text-gray-600 mb-6"></p>
+            <button id="message-close-btn" class="w-full py-2 text-white font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 transition duration-150">
+                Got It
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration and Data Keys ---
+        let allTransactions = []; 
+        let allCategories = []; 
+        let currentBalances = {};
+        
+        const WALLETS = ['Cash', 'Rocket', 'Nagad', 'bKash', 'Bank'];
+        const DEFAULT_CATEGORIES = ['Food', 'Transport', 'Rent', 'Utilities', 'Entertainment', 'Salary', 'Investment', 'Other'];
+        
+        const INITIAL_BALANCES = {
+            "Cash": 220, "Rocket": 14, "Nagad": 17, "bKash": 419, "Bank": 1400
+        };
+
+        const STORAGE_KEYS = {
+            BALANCES: 'local_wallet_balances',
+            TRANSACTIONS: 'local_transactions',
+            CATEGORIES: 'local_categories'
+        };
+
+        // --- UI Elements ---
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const balanceSummary = document.getElementById('balance-summary');
+        const transactionsList = document.getElementById('transactions-list');
+        const noTransactionsMsg = document.getElementById('no-transactions');
+        const transactionModal = document.getElementById('transaction-modal');
+        const openModalBtn = document.getElementById('open-modal-btn');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const transactionForm = document.getElementById('transaction-form');
+        const typeSelect = document.getElementById('type');
+        const fromWalletSelect = document.getElementById('from-wallet');
+        const toWalletSelect = document.getElementById('to-wallet');
+        const fromWalletGroup = document.getElementById('from-wallet-group');
+        const toWalletGroup = document.getElementById('to-wallet-group');
+        const errorMessage = document.getElementById('error-message');
+        const categoryGroup = document.getElementById('category-group');
+        const categorySelect = document.getElementById('category');
+        const categoryListDiv = document.getElementById('category-list');
+        const addCategoryForm = document.getElementById('add-category-form');
+        const newCategoryInput = document.getElementById('new-category-name');
+        const utilitiesModal = document.getElementById('utilities-modal');
+        const openUtilitiesBtn = document.getElementById('open-utilities-btn');
+        const closeUtilitiesBtn = document.getElementById('close-utilities-btn-inner');
+        const summaryMonthInput = document.getElementById('summary-month');
+        const monthlySummaryOutput = document.getElementById('monthly-summary-output');
+        const spendingBreakdownOutput = document.getElementById('spending-breakdown-output');
+        const exportCsvBtn = document.getElementById('export-csv-btn');
+        const messageModal = document.getElementById('message-modal');
+        const messageTitle = document.getElementById('message-title');
+        const messageContent = document.getElementById('message-content');
+        const messageCloseBtn = document.getElementById('message-close-btn');
+
+        // --- Helper Functions ---
+        function showMessage(title, content) {
+            messageTitle.textContent = title;
+            messageContent.textContent = content;
+            messageModal.classList.remove('hidden');
+        }
+
+        /**
+         * Loads data from Local Storage.
+         * @param {string} key - The localStorage key.
+         * @param {*} defaultValue - The value to return if nothing is found.
+         * @returns {*} The parsed data or the default value.
+         */
+        function loadData(key, defaultValue) {
+            try {
+                const stored = localStorage.getItem(key);
+                return stored ? JSON.parse(stored) : defaultValue;
+            } catch (e) {
+                console.error("Error loading data from local storage:", key, e);
+                return defaultValue;
+            }
+        }
+
+        /**
+         * Saves data to Local Storage.
+         * @param {string} key - The localStorage key.
+         * @param {*} data - The data to store.
+         */
+        function saveData(key, data) {
+            try {
+                localStorage.setItem(key, JSON.stringify(data));
+            } catch (e) {
+                console.error("Error saving data to local storage:", key, e);
+                showMessage("Storage Error", "Could not save data. Local Storage may be full or unavailable.");
+            }
+        }
+
+        // --- INITIALIZATION AND RENDERING ---
+
+        function initLocalApp() {
+            // Set up initial data if needed
+            allTransactions = loadData(STORAGE_KEYS.TRANSACTIONS, []);
+            allCategories = loadData(STORAGE_KEYS.CATEGORIES, DEFAULT_CATEGORIES);
+            currentBalances = loadData(STORAGE_KEYS.BALANCES, INITIAL_BALANCES);
+
+            // If this is the very first run, ensure initial data is saved
+            if (localStorage.getItem(STORAGE_KEYS.TRANSACTIONS) === null) {
+                saveData(STORAGE_KEYS.TRANSACTIONS, allTransactions);
+            }
+            if (localStorage.getItem(STORAGE_KEYS.CATEGORIES) === null) {
+                saveData(STORAGE_KEYS.CATEGORIES, allCategories);
+            }
+            if (localStorage.getItem(STORAGE_KEYS.BALANCES) === null) {
+                saveData(STORAGE_KEYS.BALANCES, currentBalances);
+            }
+
+            // Set up UI
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = (today.getMonth() + 1).toString().padStart(2, '0');
+            summaryMonthInput.value = `${year}-${month}`;
+
+            populateWalletSelectors();
+            refreshUI(); // Initial render
+
+            loadingOverlay.classList.add('hidden');
+        }
+        
+        /**
+         * Rerenders all main UI components.
+         */
+        function refreshUI() {
+            // Sort transactions by date (if date property exists)
+            allTransactions.sort((a, b) => (b.date || 0) - (a.date || 0));
+
+            renderBalances(currentBalances);
+            renderTransactions(allTransactions);
+            populateCategorySelector();
+            renderCategoryBadges();
+            lucide.createIcons(); // Re-render icons after DOM updates
+        }
+
+
+        // --- UI POPULATION FUNCTIONS (SAME AS BEFORE) ---
+
+        function populateWalletSelectors() {
+            const createOptions = (excludeWallet = null) => {
+                return WALLETS.map(w => `<option value="${w}" ${w === excludeWallet ? 'disabled' : ''}>${w}</option>`).join('');
+            };
+
+            fromWalletSelect.innerHTML = createOptions();
+            toWalletSelect.innerHTML = createOptions();
+            updateFormVisibility();
+        }
+
+        function populateCategorySelector() {
+            categorySelect.innerHTML = allCategories.map(c => `<option value="${c}">${c}</option>`).join('');
+            if (allCategories.length === 0) {
+                 categorySelect.innerHTML = '<option value="" disabled selected>No Categories Available</option>';
+            }
+        }
+        
+        function renderCategoryBadges() {
+            categoryListDiv.innerHTML = '';
+            if (allCategories.length === 0) {
+                categoryListDiv.innerHTML = '<p class="text-gray-400 text-sm">No categories defined yet.</p>';
+                return;
+            }
+            allCategories.forEach(category => {
+                const html = `
+                    <span class="inline-flex items-center px-3 py-1 text-sm font-medium bg-indigo-100 text-indigo-800 rounded-full">
+                        <i data-lucide="tag" class="w-3 h-3 mr-1"></i>
+                        ${category}
+                    </span>
+                `;
+                categoryListDiv.insertAdjacentHTML('beforeend', html);
+            });
+            lucide.createIcons();
+        }
+
+        function renderBalances(balances) {
+            balanceSummary.innerHTML = '';
+            let totalNet = 0;
+
+            WALLETS.forEach(wallet => {
+                const balance = parseFloat(balances[wallet] || 0);
+                totalNet += balance;
+                
+                const balanceText = balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const color = balance >= 0 ? 'text-green-600' : 'text-red-600';
+                const icon = wallet === 'Cash' ? 'banknote' : (wallet.includes('kash') || wallet.includes('gad') || wallet.includes('Rocket') ? 'smartphone' : 'building-2');
+
+                const html = `
+                    <div class="card p-4 flex flex-col items-start space-y-1">
+                        <i data-lucide="${icon}" class="w-5 h-5 text-indigo-500"></i>
+                        <span class="text-xs font-medium text-gray-500">${wallet}</span>
+                        <span class="text-lg font-bold ${color}">${balanceText}</span>
+                    </div>
+                `;
+                balanceSummary.insertAdjacentHTML('beforeend', html);
+            });
+
+            // Add the Total Net Balance card
+            const totalColor = totalNet >= 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-red-50 text-red-700';
+            const totalTextColor = totalNet >= 0 ? 'text-indigo-600' : 'text-red-600';
+            const totalHtml = `
+                <div class="card p-4 col-span-2 lg:col-span-1 flex flex-col items-start space-y-1 ${totalColor}">
+                    <i data-lucide="piggy-bank" class="w-5 h-5 text-indigo-700"></i>
+                    <span class="text-xs font-medium">TOTAL NET</span>
+                    <span class="text-lg font-bold ${totalTextColor}">${totalNet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
+            `;
+            balanceSummary.insertAdjacentHTML('afterbegin', totalHtml);
+            lucide.createIcons();
+        }
+
+        function renderTransactions(transactions) {
+            if (transactions.length === 0) {
+                noTransactionsMsg.textContent = "No transactions recorded yet. Tap '+ Add New Transaction' to begin!";
+                noTransactionsMsg.classList.remove('hidden');
+                transactionsList.innerHTML = '';
+                return;
+            }
+
+            noTransactionsMsg.classList.add('hidden');
+            transactionsList.innerHTML = '';
+
+            transactions.slice(0, 15).forEach(t => { 
+                const amount = parseFloat(t.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                // Date handling for Local Storage (stored as milliseconds)
+                const date = t.date ? new Date(t.date).toLocaleDateString() : 'N/A';
+                
+                let icon = 'circle';
+                let colorClass = 'text-gray-500';
+                let description = t.description || 'No Description';
+                let walletContext = '';
+                let tag = '';
+
+                if (t.type === 'Income') {
+                    icon = 'arrow-down-left';
+                    colorClass = 'income';
+                    walletContext = `to ${t.method}`;
+                    tag = t.category ? `<p class="text-xs text-green-500 font-medium">${t.category}</p>` : '';
+                } else if (t.type === 'Expense') {
+                    icon = 'arrow-up-right';
+                    colorClass = 'expense';
+                    walletContext = `from ${t.method}`;
+                    tag = t.category ? `<p class="text-xs text-red-500 font-medium">${t.category}</p>` : '';
+                } else if (t.type === 'Transfer') {
+                    icon = 'arrow-right-left';
+                    colorClass = 'transfer';
+                    description = t.description || 'Transfer'; 
+                    walletContext = `${t.fromWallet} → ${t.toWallet}`;
+                }
+
+                const sign = (t.type === 'Income') ? '+' : (t.type === 'Expense' ? '-' : '');
+                
+                const html = `
+                    <div class="flex justify-between items-center p-3 border-b last:border-b-0">
+                        <div class="flex items-center">
+                            <div class="p-2 mr-3 rounded-full ${t.type === 'Income' ? 'bg-green-100' : (t.type === 'Expense' ? 'bg-red-100' : 'bg-blue-100')}">
+                                <i data-lucide="${icon}" class="w-4 h-4 ${colorClass}"></i>
+                            </div>
+                            <div>
+                                <p class="font-semibold text-sm text-gray-800">${description}</p>
+                                <div class="flex gap-2 items-center text-xs text-gray-500">
+                                    <p>${walletContext}</p>
+                                    ${tag}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold ${colorClass}">${sign}${amount}</p>
+                            <p class="text-xs text-gray-400">${date}</p>
+                        </div>
+                    </div>
+                `;
+                transactionsList.insertAdjacentHTML('beforeend', html);
+            });
+            lucide.createIcons();
+        }
+        
+        // --- LOCAL STORAGE TRANSACTION LOGIC (REPLACES FIRESTORE runTransaction) ---
+
+        /**
+         * Creates a new transaction and updates wallet balances locally.
+         * @param {object} data - Transaction data from the form.
+         */
+        function createTransaction(data) {
+            errorMessage.classList.add('hidden');
+            const amount = parseFloat(data.amount);
+
+            if (amount <= 0) {
+                errorMessage.textContent = 'Amount must be greater than zero.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            try {
+                let updates = { ...currentBalances };
+                let error = null;
+                
+                // 1. Check for sufficient funds on Expense and Transfer
+                if (data.type === 'Expense' || data.type === 'Transfer') {
+                    const sourceWallet = data.type === 'Expense' ? data.method : data.fromWallet;
+                    if ((updates[sourceWallet] || 0) < amount) {
+                        error = `Insufficient funds in ${sourceWallet}. Current balance: ${(updates[sourceWallet] || 0).toFixed(2)} BDT.`;
+                    }
+                }
+
+                if (error) {
+                    errorMessage.textContent = error;
+                    errorMessage.classList.remove('hidden');
+                    return;
+                }
+
+                // 2. Calculate new balances (In-Memory Atomic Update)
+                if (data.type === 'Income') {
+                    const destinationWallet = data.method;
+                    updates[destinationWallet] = (updates[destinationWallet] || 0) + amount;
+                } else if (data.type === 'Expense') {
+                    const sourceWallet = data.method;
+                    updates[sourceWallet] = (updates[sourceWallet] || 0) - amount;
+                } else if (data.type === 'Transfer') {
+                    updates[data.fromWallet] = (updates[data.fromWallet] || 0) - amount;
+                    updates[data.toWallet] = (updates[data.toWallet] || 0) + amount;
+                }
+                
+                // 3. Create the Transaction Record
+                const transactionRecord = {
+                    ...data,
+                    id: Date.now().toString() + Math.random().toString(36).substring(2, 9), // Simple unique ID
+                    amount: amount, 
+                    date: Date.now(), // Store date as milliseconds since epoch
+                };
+
+                // 4. Persist Changes (Atomic Save to Local Storage)
+                currentBalances = updates;
+                allTransactions.unshift(transactionRecord); // Add to the start for recency
+
+                saveData(STORAGE_KEYS.BALANCES, currentBalances);
+                saveData(STORAGE_KEYS.TRANSACTIONS, allTransactions);
+
+                // Success: Close modal and show success message
+                transactionForm.reset();
+                transactionModal.classList.add('hidden');
+                showMessage("Success! 🎉", `New ${data.type} transaction of ${amount.toFixed(2)} BDT saved locally.`);
+                
+                refreshUI(); // Update UI with new data
+
+            } catch (e) {
+                console.error("Local Transaction failed:", e);
+                errorMessage.textContent = "An unknown error occurred. Please check your inputs and try again.";
+                errorMessage.classList.remove('hidden');
+            }
+        }
+
+        // --- EVENT HANDLERS ---
+        
+        function updateFormVisibility() {
+            const type = typeSelect.value;
+            fromWalletGroup.classList.remove('hidden');
+            toWalletGroup.classList.add('hidden');
+            categoryGroup.classList.add('hidden');
+            errorMessage.classList.add('hidden');
+
+            categorySelect.required = false;
+            fromWalletSelect.required = true;
+            toWalletSelect.required = false;
+
+            if (type === 'Transfer') {
+                fromWalletGroup.querySelector('label').textContent = 'From Wallet';
+                toWalletGroup.classList.remove('hidden');
+                toWalletSelect.required = true;
+                
+                // Ensure 'to' wallet is not the same as 'from' wallet
+                fromWalletSelect.onchange = () => {
+                    const selectedFrom = fromWalletSelect.value;
+                    toWalletSelect.innerHTML = WALLETS.map(w => 
+                        `<option value="${w}" ${w === selectedFrom ? 'disabled class="text-gray-400"' : ''}>${w}</option>`
+                    ).join('');
+                    if(toWalletSelect.value === selectedFrom) {
+                        toWalletSelect.value = '';
+                    }
+                };
+                
+            } else { // Income or Expense
+                categoryGroup.classList.remove('hidden');
+                categorySelect.required = true;
+                fromWalletSelect.onchange = null;
+
+                if (type === 'Income') {
+                    fromWalletGroup.querySelector('label').textContent = 'Wallet (Destination)';
+                } else { // Expense
+                    fromWalletGroup.querySelector('label').textContent = 'Wallet (Source)';
+                }
+            }
+        }
+
+        function handleTransactionSubmit(event) {
+            event.preventDefault();
+            
+            const type = typeSelect.value;
+            const amount = document.getElementById('amount').value;
+            const description = document.getElementById('description').value;
+
+            const transactionData = {
+                type: type,
+                amount: amount,
+                description: description,
+            };
+
+            if (type === 'Transfer') {
+                const fromWallet = fromWalletSelect.value;
+                const toWallet = toWalletSelect.value;
+
+                if (fromWallet === toWallet) {
+                    errorMessage.textContent = 'Source and destination wallets cannot be the same for a Transfer.';
+                    errorMessage.classList.remove('hidden');
+                    return;
+                }
+
+                Object.assign(transactionData, { fromWallet, toWallet });
+
+            } else { // Income or Expense
+                const category = categorySelect.value;
+                const method = fromWalletSelect.value; // 'method' is the single wallet involved
+
+                if (!category && allCategories.length > 0) {
+                    errorMessage.textContent = 'Please select a category for Income or Expense.';
+                    errorMessage.classList.remove('hidden');
+                    return;
+                }
+
+                Object.assign(transactionData, { category, method });
+            }
+
+            createTransaction(transactionData);
+        }
+
+        function handleAddCategory(event) {
+            event.preventDefault();
+            const newCategory = newCategoryInput.value.trim();
+            if (!newCategory) return;
+
+            if (allCategories.includes(newCategory)) {
+                showMessage("Category Exists", `The category '${newCategory}' is already defined.`);
+                newCategoryInput.value = '';
+                return;
+            }
+
+            allCategories.push(newCategory);
+            saveData(STORAGE_KEYS.CATEGORIES, allCategories);
+            showMessage("Category Added", `'${newCategory}' is now available for transactions.`);
+            newCategoryInput.value = '';
+            refreshUI();
+        }
+
+        // --- SUMMARY AND EXPORT LOGIC (Date conversion adjusted) ---
+
+        function calculateAndRenderMonthlySummary() {
+            const selectedMonth = summaryMonthInput.value;
+            if (!selectedMonth) {
+                monthlySummaryOutput.innerHTML = '<p class="text-gray-500 text-center py-8">Select a month to view the summary.</p>';
+                spendingBreakdownOutput.innerHTML = '';
+                return;
+            }
+
+            const [year, month] = selectedMonth.split('-').map(Number);
+            
+            let totalIncome = 0;
+            let totalExpense = 0;
+            const categoryExpenses = {};
+
+            const filteredTransactions = allTransactions.filter(t => {
+                const transactionDate = new Date(t.date); // Use milliseconds since epoch
+                return transactionDate.getFullYear() === year && (transactionDate.getMonth() + 1) === month;
+            });
+
+            if (filteredTransactions.length === 0) {
+                monthlySummaryOutput.innerHTML = '<p class="text-gray-500 text-center py-8">No transactions found for the selected month.</p>';
+                spendingBreakdownOutput.innerHTML = '';
+                return;
+            }
+
+            filteredTransactions.forEach(t => {
+                const amount = parseFloat(t.amount || 0);
+                if (t.type === 'Income') {
+                    totalIncome += amount;
+                } else if (t.type === 'Expense') {
+                    totalExpense += amount;
+                    const category = t.category || 'Uncategorized';
+                    categoryExpenses[category] = (categoryExpenses[category] || 0) + amount;
+                }
+            });
+
+            const netTotal = totalIncome - totalExpense;
+
+            // Render Summary (Same as before)
+            monthlySummaryOutput.innerHTML = `
+                <div class="grid grid-cols-3 gap-4 text-center border-b pb-4">
+                    <div class="p-3 bg-green-50 rounded-lg">
+                        <p class="text-sm font-medium text-green-700">INCOME</p>
+                        <p class="text-xl font-bold text-green-600">${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    </div>
+                    <div class="p-3 bg-red-50 rounded-lg">
+                        <p class="text-sm font-medium text-red-700">EXPENSE</p>
+                        <p class="text-xl font-bold text-red-600">${totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    </div>
+                    <div class="p-3 ${netTotal >= 0 ? 'bg-indigo-50' : 'bg-red-50'} rounded-lg">
+                        <p class="text-sm font-medium ${netTotal >= 0 ? 'text-indigo-700' : 'text-red-700'}">NET TOTAL</p>
+                        <p class="text-xl font-bold ${netTotal >= 0 ? 'text-indigo-600' : 'text-red-600'}">${netTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    </div>
+                </div>
+            `;
+
+            // Render Spending Breakdown (Same as before)
+            const sortedCategories = Object.entries(categoryExpenses).sort(([, a], [, b]) => b - a);
+            spendingBreakdownOutput.innerHTML = `
+                <h3 class="text-lg font-semibold text-gray-700 mb-3 flex items-center"><i data-lucide="pie-chart" class="w-5 h-5 mr-2"></i> Spending Breakdown</h3>
+                <ul class="space-y-2">
+                    ${sortedCategories.map(([category, amount]) => {
+                        const percentage = (amount / totalExpense) * 100;
+                        return `
+                            <li class="p-2 bg-white rounded-lg border">
+                                <div class="flex justify-between items-center mb-1">
+                                    <span class="font-medium text-gray-700">${category}</span>
+                                    <span class="text-red-600 font-bold">${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                                    <div class="bg-red-500 h-2.5 rounded-full" style="width: ${percentage.toFixed(0)}%"></div>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-1">${percentage.toFixed(1)}% of total expense</p>
+                            </li>
+                        `;
+                    }).join('')}
+                </ul>
+            `;
+            lucide.createIcons();
+        }
+
+        function exportToCSV() {
+            if (allTransactions.length === 0) {
+                showMessage("No Data", "There are no transactions to export.");
+                return;
+            }
+            
+            const headers = ['ID', 'Type', 'Amount', 'Date', 'Description', 'Category', 'From Wallet', 'To Wallet', 'Wallet (Method)'];
+            const csvRows = [];
+            csvRows.push(headers.join(','));
+
+            allTransactions.forEach(t => {
+                // Convert timestamp (milliseconds) back to ISO string for CSV
+                const dateString = t.date ? new Date(t.date).toISOString() : ''; 
+                const row = [
+                    `"${t.id}"`,
+                    `"${t.type}"`,
+                    t.amount,
+                    `"${dateString}"`,
+                    `"${t.description ? t.description.replace(/"/g, '""') : ''}"`, 
+                    `"${t.category || ''}"`,
+                    `"${t.fromWallet || ''}"`,
+                    `"${t.toWallet || ''}"`,
+                    `"${t.method || ''}"`
+                ];
+                csvRows.push(row.join(','));
+            });
+
+            const csvContent = csvRows.join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `local_money_export_${new Date().toISOString().slice(0, 10)}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showMessage("Export Complete", "Your local transaction data has been downloaded as a CSV file.");
+        }
+
+
+        // --- EVENT LISTENERS ---
+
+        // Modal and UI
+        openModalBtn.addEventListener('click', () => {
+            transactionModal.classList.remove('hidden');
+            updateFormVisibility();
+        });
+        closeModalBtn.addEventListener('click', () => transactionModal.classList.add('hidden'));
+        typeSelect.addEventListener('change', updateFormVisibility);
+        transactionForm.addEventListener('submit', handleTransactionSubmit);
+
+        // Utilities Modal
+        openUtilitiesBtn.addEventListener('click', () => {
+            utilitiesModal.classList.remove('hidden');
+            calculateAndRenderMonthlySummary(); // Calculate on open
+        });
+        closeUtilitiesBtn.addEventListener('click', () => utilitiesModal.classList.add('hidden'));
+
+        // Summary Calculation
+        summaryMonthInput.addEventListener('change', calculateAndRenderMonthlySummary);
+
+        // Category Management
+        addCategoryForm.addEventListener('submit', handleAddCategory);
+
+        // Data Export
+        exportCsvBtn.addEventListener('click', exportToCSV);
+
+        // Message Modal
+        messageCloseBtn.addEventListener('click', () => messageModal.classList.add('hidden'));
+
+
+        // --- APPLICATION START ---
+        window.onload = initLocalApp;
+    </script>
+</body>
+</html>
